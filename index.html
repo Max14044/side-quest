@@ -34,7 +34,7 @@ button{cursor:pointer;-webkit-user-select:none;user-select:none}
 
 /* mappa */
 #map{position:fixed;inset:0;background:#d9d6ee}
-.leaflet-tile-pane{filter:saturate(.7) hue-rotate(8deg) contrast(1.02)}
+.leaflet-tile-pane{filter:saturate(.55) hue-rotate(200deg) brightness(1.02) contrast(1.05)}
 #map::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:400;background:radial-gradient(ellipse at center,transparent 55%,#191b3855 100%)}
 .leaflet-control-attribution{font-size:10px;background:#ffffffaa!important}
 .leaflet-control-zoom{display:none}
@@ -234,7 +234,7 @@ async function share(title,text,url){
 
 /* mappa */
 const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([41.9,12.48],13);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 let me=null,meMk=null,picking=false,tmpMk=null,sel=null,filter='open';
 const layer=L.layerGroup().addTo(map);
 function locate(fly){
