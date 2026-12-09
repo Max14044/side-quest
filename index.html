@@ -108,6 +108,8 @@ textarea{min-height:70px;resize:vertical}
 .types button svg{width:22px;height:22px;color:var(--ink)}
 .types button[aria-pressed=true],.rew button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#191b38}
 .types button[aria-pressed=true] svg{color:#191b38}
+.mode{display:flex;gap:6px;margin:6px 0 2px}.mode button{flex:1;min-height:46px;background:var(--card2);border:1px solid var(--line);font:700 15px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;padding:4px 6px}.mode button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#191b38}
+.two.solo{grid-template-columns:minmax(0,1fr)}
 .rew{display:flex;gap:6px}.rew button{flex:1;font-size:20px;color:var(--pink)}
 .srch{display:flex;gap:6px}.srch .btn{flex:none;padding:0 14px}
 .res{display:grid;gap:4px;margin-top:6px}
@@ -164,9 +166,10 @@ textarea{min-height:70px;resize:vertical}
   <form class="form" id="form" novalidate>
     <button type="button" class="back" data-close>← Missioni</button>
     <h2 id="ft">Nuova missione</h2>
+    <div class="mode" id="mode"><button type="button" data-s="0" aria-pressed="true">Missione per l’altro</button><button type="button" data-s="1" aria-pressed="false">Promemoria: lo faccio io</button></div>
     <div class="two">
       <label>Nome missione<input id="fName" maxlength="40"></label>
-      <label>Per<input id="fTo" maxlength="20"></label>
+      <label id="toWrap">Per<input id="fTo" maxlength="20"></label>
     </div>
     <label>Missione / obiettivo<input id="fGoal" maxlength="60"></label>
     <label>Dettagli <i>opzionale</i><textarea id="fDet" maxlength="200"></textarea></label>
@@ -251,17 +254,18 @@ const dOf=m=>me&&m.lat!=null?fmt(dist(me,[m.lat,m.lng])):'';
 
 /* disegno */
 function pinHtml(m){return `<div class="pin${m.done?' done':''}${sel===m.id?' sel':''}"><span class="ring"></span><svg class="b" viewBox="0 0 48 60"><path d="M24 58C24 58 4 36 4 22a20 20 0 0 1 40 0c0 14-20 36-20 36z" fill="#191b38" stroke="#fff" stroke-width="2"/><g transform="translate(12 10)">${ico(m.type,'#ff6fb5')}</g></svg><span class="hb">${m.done?'✓':'♥'}</span>${dOf(m)?`<span class="ds">${dOf(m)}</span>`:''}</div>`}
+const iDo=m=>m.mine===!!m.self;
 function card(m){
  const mine=m.mine,who=mine?(m.to||'lui/lei'):(m.from||'Qualcuno');
  const nav=m.lat!=null?`https://maps.apple.com/?daddr=${m.lat},${m.lng}`:'';
  let ac='';
- if(!m.done){ac+=mine?`<button class="btn" data-a="resend" data-id="${m.id}">Rimanda link</button>`:`<button class="btn p" data-a="done" data-id="${m.id}">Missione compiuta</button>`;
+ if(!m.done){if(iDo(m))ac+=`<button class="btn p" data-a="done" data-id="${m.id}">${m.self?'Fatto!':'Missione compiuta'}</button>`;if(mine)ac+=`<button class="btn" data-a="resend" data-id="${m.id}">Rimanda link</button>`;
   if(nav)ac+=`<a class="btn" href="${nav}" target="_blank" rel="noopener">Portami lì</a>`}
  ac+=`<button class="btn" data-a="del" data-id="${m.id}">Elimina</button>`;
  return `<article class="m${m.done?' done':''}${sel===m.id?' sel':''}" data-id="${m.id}">
   <div class="k">${ico(m.type,'#ff6fb5',16)} ${esc(m.name)}${m.done?'<span class="tag g">Completata</span>':Date.now()-m.created<864e5?'<span class="tag">Nuova</span>':''}</div>
   <div class="r"><span class="ini">${esc((mine?S.name:m.from||'?').trim()[0]||'?').toUpperCase()}</span><h3>${esc(m.goal)}</h3></div>
-  <div class="rw"><span class="hearts">+${'♥'.repeat(m.rew||1)}</span> ${mine?'Per '+esc(who):esc(who)+' apprezzerà molto'}</div>
+  <div class="rw"><span class="hearts">+${'♥'.repeat(m.rew||1)}</span> ${m.self?(mine?'Promemoria: tocca a te':esc(who)+' se ne occupa'):mine?'Per '+esc(who):esc(who)+' apprezzerà molto'}</div>
   ${m.det?`<p>${esc(m.det)}</p>`:''}
   ${m.place||dOf(m)?`<div class="loc"><span>📍 ${esc(m.place||'Sulla mappa')}</span><b>${dOf(m)}</b></div>`:''}
   <div class="ac">${ac}</div></article>`}
@@ -272,9 +276,9 @@ function render(){
  layer.clearLayers();
  for(const m of S.missions)if(m.lat!=null&&(filter==='done'?m.done:!m.done)){
   L.marker([m.lat,m.lng],{icon:L.divIcon({className:'',html:pinHtml(m),iconSize:[48,60],iconAnchor:[24,58]})}).on('click',()=>focus(m.id,false)).addTo(layer)}
- $('#score').textContent=S.missions.filter(m=>m.done&&!m.mine).reduce((a,m)=>a+(m.rew||1),0);
+ $('#score').textContent=S.missions.filter(m=>m.done&&iDo(m)).reduce((a,m)=>a+(m.rew||1),0);
  $('#meBtn').textContent=(S.name.trim()[0]||'?').toUpperCase();
- const n=S.missions.filter(m=>!m.done&&!m.mine).length;
+ const n=S.missions.filter(m=>!m.done&&iDo(m)).length;
  $('#sub').textContent=n?`${n} ${n>1?'missioni':'missione'} per te`:'Missioni nella vita reale';
  $('#locate').style.bottom=$('#drawer').getBoundingClientRect().height+12+'px'}
 function focus(id,fly=true){const m=S.missions.find(x=>x.id===id);if(!m)return;sel=id;filter=m.done?'done':'open';$$('.tab').forEach(t=>t.setAttribute('aria-pressed',t.dataset.f===filter));$('#drawer').classList.remove('min');render();
@@ -291,17 +295,19 @@ $('#list').onclick=async e=>{
  if(b.dataset.a==='resend')shareMission(m);
  if(b.dataset.a==='done'){m.done=true;m.doneAt=Date.now();save();render();
   toast('Missione compiuta','+'+'♥'.repeat(m.rew||1)+' '+m.goal);
-  setTimeout(()=>share('Side Quest',`✅ Missione compiuta: ${m.goal} (+${'♥'.repeat(m.rew||1)})`,base()+'#d='+enc({id:m.id,by:S.name})),600)}};
+  setTimeout(()=>share('Side Quest',`✅ ${m.self?'Fatto':'Missione compiuta'}: ${m.goal} (+${'♥'.repeat(m.rew||1)})`,base()+'#d='+enc({id:m.id,by:S.name})),600)}};
 
 /* nuova missione */
-let fType='pacco',fRew=3,fPos=null;
+let fType='pacco',fRew=3,fPos=null,fSelf=false;
+function setMode(v){fSelf=v;$$('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.s==='1')===v));$('#toWrap').style.display=v?'none':'';$('#toWrap').parentNode.classList.toggle('solo',v);$('#ft').textContent=v?'Nuovo promemoria':'Nuova missione';$('#send').textContent=v?'Condividi promemoria':'Condividi missione'}
+$('#mode').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.s==='1')};
 $('#types').innerHTML=Object.entries(IC).map(([k,[n]])=>`<button type="button" data-t="${k}" aria-pressed="${k===fType}">${ico(k)}${n}</button>`).join('');
 $('#types').onclick=e=>{const b=e.target.closest('button');if(!b)return;fType=b.dataset.t;$$('#types button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
 $('#rew').onclick=e=>{const b=e.target.closest('button');if(!b)return;fRew=+b.dataset.r;$$('#rew button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
 const open=id=>$(id).classList.add('on'),close=id=>$(id).classList.remove('on');
 $$('[data-close]').forEach(b=>b.onclick=()=>close('#sheetNew'));
 function setPos(lat,lng,place){fPos={lat,lng,place};$('#place').textContent='📍 '+(place||`${lat.toFixed(4)}, ${lng.toFixed(4)}`)}
-$('#new').onclick=()=>{if(!S.name){askName();return}$('#form').reset();$('#res').innerHTML='';$('#err').textContent='';$('#place').textContent='';fPos=null;open('#sheetNew')};
+$('#new').onclick=()=>{if(!S.name){askName();return}$('#form').reset();$('#res').innerHTML='';$('#err').textContent='';$('#place').textContent='';fPos=null;setMode(false);open('#sheetNew')};
 async function reverse(lat,lng){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=it&lat=${lat}&lon=${lng}`);const j=await r.json();const a=j.address||{};return [a.road&&(a.road+(a.house_number?' '+a.house_number:'')),a.city||a.town||a.village].filter(Boolean).join(', ')||j.name||''}catch{return ''}}
 async function search(){const q=$('#fQ').value.trim();if(!q)return;$('#res').innerHTML='<div class="place">Cerco…</div>';
  try{let u=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=it&q=${encodeURIComponent(q)}`;if(me)u+=`&viewbox=${me[1]-.3},${me[0]+.3},${me[1]+.3},${me[0]-.3}`;
@@ -317,23 +323,23 @@ $('#bannerX').onclick=endPick;
 map.on('click',async e=>{if(!picking)return;const{lat,lng}=e.latlng;
  if(tmpMk)tmpMk.setLatLng(e.latlng);else tmpMk=L.marker(e.latlng,{icon:L.divIcon({className:'',html:'<div class="tmp"></div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map);
  setPos(lat,lng,'');endPick();setPos(lat,lng,await reverse(lat,lng));setTimeout(()=>{tmpMk&&map.removeLayer(tmpMk);tmpMk=null},1500)});
-function shareMission(m){const p={id:m.id,name:m.name,goal:m.goal,det:m.det,type:m.type,rew:m.rew,lat:m.lat,lng:m.lng,place:m.place,from:S.name,to:m.to,created:m.created};
- return share('Side Quest',`🎯 ${S.name} ti ha assegnato una missione: ${m.name.toUpperCase()} — ${m.goal}`,base()+'#m='+enc(p))}
+function shareMission(m){const p={id:m.id,name:m.name,goal:m.goal,det:m.det,type:m.type,rew:m.rew,lat:m.lat,lng:m.lng,place:m.place,from:S.name,to:m.to,self:!!m.self,created:m.created};
+ return share('Side Quest',`🎯 ${S.name} ${m.self?'ti ricorda che si occupa di':'ti ha assegnato una missione:'} ${m.name.toUpperCase()} — ${m.goal}`,base()+'#m='+enc(p))}
 $('#form').onsubmit=async e=>{e.preventDefault();const v=id=>$(id).value.trim();
  if(!v('#fName')||!v('#fGoal')){$('#err').textContent='Servono il nome della missione e l’obiettivo.';return}
- const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:v('#fTo'),det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),mine:true,done:false};
+ const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:fSelf?'':v('#fTo'),self:fSelf,det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),mine:true,done:false};
  S.missions.push(m);save();close('#sheetNew');focus(m.id);await shareMission(m)};
 
 /* missioni ricevute */
 function showIncoming(p){
  if(S.missions.some(m=>m.id===p.id)){focus(p.id);return}
- $('#inbox').innerHTML=`<div class="k">Nuova missione · da ${esc(p.from||'Qualcuno')}</div><h2>${esc(p.name)}</h2>
-  <div class="r"><span class="ini">${esc((p.from||'?')[0].toUpperCase())}</span><div><b class="hearts">+${'♥'.repeat(p.rew||1)}</b> ${esc(p.from||'')} apprezzerà molto</div></div>
+ $('#inbox').innerHTML=`<div class="k">${p.self?'Promemoria':'Nuova missione'} · da ${esc(p.from||'Qualcuno')}</div><h2>${esc(p.name)}</h2>
+  <div class="r"><span class="ini">${esc((p.from||'?')[0].toUpperCase())}</span><div><b class="hearts">+${'♥'.repeat(p.rew||1)}</b> ${p.self?esc(p.from||'')+' se ne occupa':esc(p.from||'')+' apprezzerà molto'}</div></div>
   <p style="font-size:19px;color:var(--ink);font-weight:600">${esc(p.goal)}</p>${p.det?`<p>${esc(p.det)}</p>`:''}${p.place?`<p>📍 ${esc(p.place)}</p>`:''}
-  <div class="ac"><button class="btn" id="inNo">Ignora</button><button class="btn p" id="inYes">Accetta</button></div>`;
+  <div class="ac"><button class="btn" id="inNo">Ignora</button><button class="btn p" id="inYes">${p.self?'Ok, ricevuto':'Accetta'}</button></div>`;
  open('#sheetIn');
  $('#inNo').onclick=()=>close('#sheetIn');
- $('#inYes').onclick=()=>{S.missions.push({...p,id:String(p.id),mine:false,done:false,rew:Math.min(3,Math.max(1,+p.rew||1)),lat:isFinite(p.lat)&&p.lat!==null?+p.lat:null,lng:isFinite(p.lng)&&p.lng!==null?+p.lng:null,created:+p.created||Date.now()});save();close('#sheetIn');focus(String(p.id));toast('Missione accettata',p.name)}}
+ $('#inYes').onclick=()=>{S.missions.push({...p,id:String(p.id),self:!!p.self,mine:false,done:false,rew:Math.min(3,Math.max(1,+p.rew||1)),lat:isFinite(p.lat)&&p.lat!==null?+p.lat:null,lng:isFinite(p.lng)&&p.lng!==null?+p.lng:null,created:+p.created||Date.now()});save();close('#sheetIn');focus(String(p.id));toast('Missione accettata',p.name)}}
 function handleLink(h){
  const mm=h.match(/[#&]m=([\w-]+)/),dd=h.match(/[#&]d=([\w-]+)/);
  if(mm){const p=dec(mm[1]);if(p&&p.id&&p.goal)showIncoming(p);else toast('Link non valido','La missione non si legge');return true}
