@@ -130,6 +130,11 @@ textarea{min-height:70px;resize:vertical}
 .inbox p{color:#dcdaf5;margin:8px 0}
 .inbox .ac{display:flex;gap:8px;margin-top:16px}.inbox .ac .btn{flex:1}
 #sheetIn,#sheetName{align-items:center}
+.pair{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.pair p{margin:6px 0 10px}.pair .btn{width:100%;margin-top:8px}
+.pair .ok{color:var(--ok);font:800 20px/1 "Barlow Condensed",sans-serif;text-transform:uppercase}
+.brand small i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dim);margin-right:5px;vertical-align:1px}
+.brand small i.on{background:var(--ok)}
 
 .toast{position:fixed;z-index:1000;top:calc(var(--st) + 74px);left:50%;transform:translate(-50%,-16px);opacity:0;visibility:hidden;pointer-events:none;transition:transform .3s,opacity .3s,visibility .3s;width:min(92vw,420px);background:var(--card);border:1px solid var(--pink);border-left:4px solid var(--pink);padding:12px 14px;box-shadow:0 10px 30px #000a}
 .toast.on{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto}
@@ -197,7 +202,8 @@ textarea{min-height:70px;resize:vertical}
     <h2 id="nt">Come ti chiami?</h2>
     <p>Comparirà sulle missioni che mandi.</p>
     <input id="nameIn" maxlength="20" autocomplete="given-name">
-    <div class="ac"><button class="btn p">Inizia</button></div>
+    <div class="ac"><button class="btn p">Salva</button></div>
+    <div class="pair" id="pair"></div>
   </form>
 </div>
 
@@ -225,6 +231,30 @@ let S={name:'',missions:[]};
 try{S={...S,...JSON.parse(localStorage.getItem(K)||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch{}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>'abcdefghijkmnpqrstuvwxyz23456789'[x%32]).join('')};
+if(!S.uid){S.uid=rnd(16);save()}
+if(!Array.isArray(S.seen))S.seen=[];
+for(const m of S.missions)if(!m.fromUid)m.fromUid=m.mine?S.uid:'x-'+(m.from||'altro');
+
+/* archivio condiviso (Supabase): ogni coppia ha una "stanza" con un codice segreto */
+const SB='https://xgjwtxayepebpyentnrt.supabase.co/rest/v1/rpc/',SK='sb_publishable_zkcwZ5jgMZGk6HjPHzD_Cw_3C0ZDe8n';
+async function rpc(f,b){const r=await fetch(SB+f,{method:'POST',headers:{apikey:SK,'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw new Error('db '+r.status);const t=await r.text();return t?JSON.parse(t):null}
+let online=false,syncing=false;
+const clean=m=>{const{mine,...d}=m;return d};
+async function push(m){await rpc('sq_put',{p_room:S.room,p_id:m.id,p_data:clean(m)})}
+async function sync(){if(!S.room||syncing)return;syncing=true;
+ try{const rows=await rpc('sq_list',{p_room:S.room});
+  const prev=new Map(S.missions.map(m=>[m.id,m])),seen=new Set(S.seen),had=S.seen.length>0;
+  S.missions=rows.filter(r=>r&&r.data).map(r=>({...r.data,id:String(r.id),mine:r.data.fromUid===S.uid}));
+  for(const m of S.missions){
+   if(had&&!m.mine&&!seen.has(m.id)){toast((m.self?'Promemoria':'Nuova missione')+' da '+(m.from||'lui/lei'),m.name+' — '+m.goal);try{navigator.vibrate?.(200)}catch{}}
+   const p=prev.get(m.id);if(p&&!p.done&&m.done&&m.doneBy!==S.uid)toast((m.doneByName||'Lui/lei')+' ce l’ha fatta!','✅ '+m.goal)}
+  S.seen=S.missions.map(m=>m.id);online=true;save();render()}
+ catch{online=false;render()}
+ syncing=false}
+async function joinRoom(room){S.room=room;save();
+ try{for(const m of S.missions)await push(m)}catch{}
+ await sync();renderPair()}
 
 /* link condivisibili */
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -259,7 +289,7 @@ function card(m){
  const mine=m.mine,who=mine?(m.to||'lui/lei'):(m.from||'Qualcuno');
  const nav=m.lat!=null?`https://maps.apple.com/?daddr=${m.lat},${m.lng}`:'';
  let ac='';
- if(!m.done){if(iDo(m))ac+=`<button class="btn p" data-a="done" data-id="${m.id}">${m.self?'Fatto!':'Missione compiuta'}</button>`;if(mine)ac+=`<button class="btn" data-a="resend" data-id="${m.id}">Rimanda link</button>`;
+ if(!m.done){if(iDo(m))ac+=`<button class="btn p" data-a="done" data-id="${m.id}">${m.self?'Fatto!':'Missione compiuta'}</button>`;if(mine&&!S.room)ac+=`<button class="btn" data-a="resend" data-id="${m.id}">Rimanda link</button>`;
   if(nav)ac+=`<a class="btn" href="${nav}" target="_blank" rel="noopener">Portami lì</a>`}
  ac+=`<button class="btn" data-a="del" data-id="${m.id}">Elimina</button>`;
  return `<article class="m${m.done?' done':''}${sel===m.id?' sel':''}" data-id="${m.id}">
@@ -272,14 +302,14 @@ function card(m){
 function render(){
  S.missions.forEach(m=>m.id=String(m.id).replace(/[^\w-]/g,''));
  const list=S.missions.filter(m=>filter==='open'?!m.done:m.done).sort((a,b)=>b.created-a.created);
- $('#list').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><b>${filter==='open'?'Nessuna missione':'Ancora niente'}</b>${filter==='open'?'Crea una missione e mandala via WhatsApp o iMessage.':'Qui finiscono le missioni completate.'}</div>`;
+ $('#list').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><b>${filter==='open'?'Nessuna missione':'Ancora niente'}</b>${filter==='open'?(S.room?'Crea una missione: arriva subito sull’altro telefono.':'Collega l’altro telefono: tocca il tuo cerchio rosa in alto.'):'Qui finiscono le missioni completate.'}</div>`;
  layer.clearLayers();
  for(const m of S.missions)if(m.lat!=null&&(filter==='done'?m.done:!m.done)){
   L.marker([m.lat,m.lng],{icon:L.divIcon({className:'',html:pinHtml(m),iconSize:[48,60],iconAnchor:[24,58]})}).on('click',()=>focus(m.id,false)).addTo(layer)}
  $('#score').textContent=S.missions.filter(m=>m.done&&iDo(m)).reduce((a,m)=>a+(m.rew||1),0);
  $('#meBtn').textContent=(S.name.trim()[0]||'?').toUpperCase();
  const n=S.missions.filter(m=>!m.done&&iDo(m)).length;
- $('#sub').textContent=n?`${n} ${n>1?'missioni':'missione'} per te`:'Missioni nella vita reale';
+ $('#sub').innerHTML=(S.room?`<i class="${online?'on':''}"></i>`:'')+esc(n?`${n} ${n>1?'missioni':'missione'} per te`:S.room?(online?'Collegati':'Non connesso'):'Missioni nella vita reale');
  $('#locate').style.bottom=$('#drawer').getBoundingClientRect().height+12+'px'}
 function focus(id,fly=true){const m=S.missions.find(x=>x.id===id);if(!m)return;sel=id;filter=m.done?'done':'open';$$('.tab').forEach(t=>t.setAttribute('aria-pressed',t.dataset.f===filter));$('#drawer').classList.remove('min');render();
  if(m.lat!=null)map.flyTo([m.lat,m.lng],Math.max(map.getZoom(),15),{duration:fly?.8:.4});
@@ -291,15 +321,16 @@ $('#list').onclick=async e=>{
  const b=e.target.closest('button[data-a]');
  if(!b){const c=e.target.closest('.m');if(c&&!e.target.closest('a'))focus(c.dataset.id);return}
  const m=S.missions.find(x=>x.id===b.dataset.id);if(!m)return;
- if(b.dataset.a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicuro?';return}S.missions=S.missions.filter(x=>x!==m);save();render()}
+ if(b.dataset.a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicuro?';return}S.missions=S.missions.filter(x=>x!==m);save();render();if(S.room)rpc('sq_del',{p_room:S.room,p_id:m.id}).catch(()=>toast('Non connesso','Riprova tra poco'))}
  if(b.dataset.a==='resend')shareMission(m);
- if(b.dataset.a==='done'){m.done=true;m.doneAt=Date.now();save();render();
-  toast('Missione compiuta','+'+'♥'.repeat(m.rew||1)+' '+m.goal);
+ if(b.dataset.a==='done'){m.done=true;m.doneAt=Date.now();m.doneBy=S.uid;m.doneByName=S.name;save();render();
+  toast(m.self?'Fatto!':'Missione compiuta','+'+'♥'.repeat(m.rew||1)+' '+m.goal);
+  if(S.room){push(m).catch(()=>toast('Non connesso','Riprova tra poco'));return}
   setTimeout(()=>share('Side Quest',`✅ ${m.self?'Fatto':'Missione compiuta'}: ${m.goal} (+${'♥'.repeat(m.rew||1)})`,base()+'#d='+enc({id:m.id,by:S.name})),600)}};
 
 /* nuova missione */
 let fType='pacco',fRew=3,fPos=null,fSelf=false;
-function setMode(v){fSelf=v;$$('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.s==='1')===v));$('#toWrap').style.display=v?'none':'';$('#toWrap').parentNode.classList.toggle('solo',v);$('#ft').textContent=v?'Nuovo promemoria':'Nuova missione';$('#send').textContent=v?'Condividi promemoria':'Condividi missione'}
+function setMode(v){fSelf=v;$$('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.s==='1')===v));$('#toWrap').style.display=v?'none':'';$('#toWrap').parentNode.classList.toggle('solo',v);$('#ft').textContent=v?'Nuovo promemoria':'Nuova missione';$('#send').textContent=(S.room?'Invia ':'Condividi ')+(v?'promemoria':'missione')}
 $('#mode').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.s==='1')};
 $('#types').innerHTML=Object.entries(IC).map(([k,[n]])=>`<button type="button" data-t="${k}" aria-pressed="${k===fType}">${ico(k)}${n}</button>`).join('');
 $('#types').onclick=e=>{const b=e.target.closest('button');if(!b)return;fType=b.dataset.t;$$('#types button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
@@ -327,8 +358,10 @@ function shareMission(m){const p={id:m.id,name:m.name,goal:m.goal,det:m.det,type
  return share('Side Quest',`🎯 ${S.name} ${m.self?'ti ricorda che si occupa di':'ti ha assegnato una missione:'} ${m.name.toUpperCase()} — ${m.goal}`,base()+'#m='+enc(p))}
 $('#form').onsubmit=async e=>{e.preventDefault();const v=id=>$(id).value.trim();
  if(!v('#fName')||!v('#fGoal')){$('#err').textContent='Servono il nome della missione e l’obiettivo.';return}
- const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:fSelf?'':v('#fTo'),self:fSelf,det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),mine:true,done:false};
- S.missions.push(m);save();close('#sheetNew');focus(m.id);await shareMission(m)};
+ const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:fSelf?'':v('#fTo'),self:fSelf,det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),from:S.name,fromUid:S.uid,mine:true,done:false};
+ if(S.room){$('#send').disabled=true;try{await push(m)}catch{$('#send').disabled=false;$('#err').textContent='Invio non riuscito: controlla la connessione e riprova.';return}$('#send').disabled=false}
+ S.missions.push(m);S.seen.push(m.id);save();close('#sheetNew');focus(m.id);
+ if(S.room)toast(m.self?'Promemoria inviato':'Missione inviata',m.name);else await shareMission(m)};
 
 /* missioni ricevute */
 function showIncoming(p){
@@ -339,9 +372,14 @@ function showIncoming(p){
   <div class="ac"><button class="btn" id="inNo">Ignora</button><button class="btn p" id="inYes">${p.self?'Ok, ricevuto':'Accetta'}</button></div>`;
  open('#sheetIn');
  $('#inNo').onclick=()=>close('#sheetIn');
- $('#inYes').onclick=()=>{S.missions.push({...p,id:String(p.id),self:!!p.self,mine:false,done:false,rew:Math.min(3,Math.max(1,+p.rew||1)),lat:isFinite(p.lat)&&p.lat!==null?+p.lat:null,lng:isFinite(p.lng)&&p.lng!==null?+p.lng:null,created:+p.created||Date.now()});save();close('#sheetIn');focus(String(p.id));toast('Missione accettata',p.name)}}
+ $('#inYes').onclick=()=>{S.missions.push({...p,id:String(p.id),self:!!p.self,fromUid:'x-'+(p.from||'altro'),mine:false,done:false,rew:Math.min(3,Math.max(1,+p.rew||1)),lat:isFinite(p.lat)&&p.lat!==null?+p.lat:null,lng:isFinite(p.lng)&&p.lng!==null?+p.lng:null,created:+p.created||Date.now()});save();close('#sheetIn');focus(String(p.id));toast('Missione accettata',p.name)}}
 function handleLink(h){
- const mm=h.match(/[#&]m=([\w-]+)/),dd=h.match(/[#&]d=([\w-]+)/);
+ const mm=h.match(/[#&]m=([\w-]+)/),dd=h.match(/[#&]d=([\w-]+)/),rr=h.match(/[#&]r=([a-z0-9]{20,64})/);
+ if(rr){const room=rr[1],who=decodeURIComponent((h.match(/[#&]n=([^&]*)/)||[])[1]||'');
+  if(S.room===room){toast('Già collegati','Siete sulla stessa lista');return true}
+  $('#inbox').innerHTML=`<div class="k">Invito</div><h2>Collegati${who?' con '+esc(who):''}</h2><p>Da adesso le missioni che vi mandate compaiono da sole sui vostri telefoni, senza link.</p><div class="ac"><button class="btn" id="inNo">Annulla</button><button class="btn p" id="inYes">Collega</button></div>`;
+  open('#sheetIn');$('#inNo').onclick=()=>close('#sheetIn');
+  $('#inYes').onclick=async()=>{close('#sheetIn');await joinRoom(room);toast('Collegati!','Le missioni ora arrivano da sole')};return true}
  if(mm){const p=dec(mm[1]);if(p&&p.id&&p.goal)showIncoming(p);else toast('Link non valido','La missione non si legge');return true}
  if(dd){const p=dec(dd[1]),m=p&&S.missions.find(x=>x.id===p.id);if(m){m.done=true;m.doneAt=Date.now();save();render();toast(`${p.by||'Lui/lei'} ce l’ha fatta!`,'✅ '+m.goal)}else toast('Missione compiuta','Non la trovo in questo telefono');return true}
  return false}
@@ -349,8 +387,17 @@ $('#paste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText(
  if(!t)t=prompt('Incolla qui il link della missione che hai ricevuto:')||'';if(t&&!handleLink(t))toast('Nessun link','Copia prima il link ricevuto')};
 
 /* nome */
-function askName(){$('#nameIn').value=S.name;open('#sheetName');setTimeout(()=>$('#nameIn').focus(),60)}
+function renderPair(){const el=$('#pair');
+ if(!S.name){el.innerHTML='';return}
+ el.innerHTML=S.room?`<div class="ok">✓ Telefoni collegati</div><p>Le missioni arrivano da sole. Se l’altro telefono non è ancora collegato, rimandagli l’invito.</p><button type="button" class="btn" id="pInv">Rimanda invito</button><button type="button" class="btn" id="pOff">Scollega questo telefono</button>`
+ :`<div class="k">Collega l’altro telefono</div><p>Mandi un invito una volta sola. Poi le missioni arrivano da sole, senza link.</p><button type="button" class="btn p" id="pInv">Invia invito</button>`;
+ $('#pInv').onclick=async()=>{if(!S.room)await joinRoom(rnd(24));share('Side Quest',`💌 ${S.name} ti invita su Side Quest: apri il link per collegare i nostri telefoni`,base()+'#r='+S.room+'&n='+encodeURIComponent(S.name));renderPair();render()};
+ const off=$('#pOff');if(off)off.onclick=()=>{if(!off.dataset.sure){off.dataset.sure=1;off.textContent='Sicuro? Tocca di nuovo';return}S.room=null;S.seen=[];save();renderPair();render()}}
+function askName(){$('#nameIn').value=S.name;$('#nt').textContent=S.name?'Profilo':'Come ti chiami?';renderPair();open('#sheetName');if(!S.name)setTimeout(()=>$('#nameIn').focus(),60)}
+$('#sheetName').onclick=e=>{if(e.target.id==='sheetName'&&S.name)close('#sheetName')};
 $('#nameForm').onsubmit=e=>{e.preventDefault();const n=$('#nameIn').value.trim();if(!n)return;S.name=n;save();close('#sheetName');render();if(location.hash)go()};
+setInterval(()=>{if(document.visibilityState==='visible')sync()},10000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
 $('#meBtn').onclick=askName;
 
 let tt;function toast(k,t){$('#tk').textContent=k;$('#tt').textContent=t;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),3400)}
@@ -363,6 +410,7 @@ const firstOpen=S.missions.find(m=>m.lat!=null&&!m.done);
 if(firstOpen)map.setView([firstOpen.lat,firstOpen.lng],14);
 locate(!firstOpen);
 if(!S.name)askName();else go();
+sync();
 }
 </script>
 </body>
