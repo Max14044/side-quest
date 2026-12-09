@@ -399,7 +399,7 @@ function handleLink(h){
  const mm=h.match(/[#&]m=([\w-]+)/),dd=h.match(/[#&]d=([\w-]+)/),rr=h.match(/[#&]r=([a-z0-9]{20,64})/);
  if(rr){const room=rr[1],who=decodeURIComponent((h.match(/[#&]n=([^&]*)/)||[])[1]||'');
   if(S.room===room){toast('Già collegati','Siete sulla stessa lista');return true}
-  $('#inbox').innerHTML=`<div class="k">Invito</div><h2>Collegati${who?' con '+esc(who):''}</h2><p>Da adesso le missioni che vi mandate compaiono da sole sui vostri telefoni, senza link.</p><div class="ac"><button class="btn" id="inNo">Annulla</button><button class="btn p" id="inYes">Collega</button></div>`;
+  $('#inbox').innerHTML=`<div class="k">Invito</div><h2>Collegati${who?' con '+esc(who):''}</h2><p>Da adesso le missioni che vi mandate compaiono da sole sui vostri telefoni, senza link.</p>${!standalone()&&/iPhone|iPad/.test(navigator.userAgent)?'<p style="color:var(--pink2)"><b>Sei in Safari.</b> Se hai l’app sulla schermata Home, collega quella: copia il link dell’invito, apri l’app dalla Home e tocca 📋.</p>':''}<div class="ac"><button class="btn" id="inNo">Annulla</button><button class="btn p" id="inYes">Collega</button></div>`;
   open('#sheetIn');$('#inNo').onclick=()=>close('#sheetIn');
   $('#inYes').onclick=async()=>{close('#sheetIn');await joinRoom(room);toast('Collegati!','Le missioni ora arrivano da sole');askName()};return true}
  if(mm){const p=dec(mm[1]);if(p&&p.id&&p.goal)showIncoming(p);else toast('Link non valido','La missione non si legge');return true}
@@ -412,8 +412,10 @@ $('#paste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText(
 function renderPair(){const el=$('#pair');
  if(!S.name){el.innerHTML='';return}
  el.innerHTML=S.room?`<div class="ok">✓ Telefoni collegati</div><p>Le missioni arrivano da sole. Se l’altro telefono non è ancora collegato, rimandagli l’invito.</p>${pushOk()&&Notification.permission==='granted'?'<p class="ok" style="font-size:16px">🔔 Notifiche attive</p>':'<button type="button" class="btn p" id="pNot">🔔 Attiva notifiche</button>'}<button type="button" class="btn" id="pInv">Rimanda invito</button><button type="button" class="btn" id="pOff">Scollega questo telefono</button>`
- :`<div class="k">Collega l’altro telefono</div><p>Mandi un invito una volta sola. Poi le missioni arrivano da sole, senza link.</p><button type="button" class="btn p" id="pInv">Invia invito</button>`;
+ :`<div class="k">Collega l’altro telefono</div><p>Uno dei due manda l’invito. L’altro copia il link ricevuto e tocca “Incolla invito”.</p><button type="button" class="btn p" id="pInv">Invia invito</button><button type="button" class="btn" id="pPaste">📋 Incolla invito ricevuto</button>`;
+ el.innerHTML+=`<p style="font-size:13px;color:var(--dim);margin-top:14px">${S.room?'Codice coppia: <b>'+esc(S.room.slice(-4).toUpperCase())+'</b> · ':''}${standalone()?'App dalla Home':'Aperta in Safari'} · v9</p>`;
  $('#pInv').onclick=async()=>{if(!S.room)await joinRoom(rnd(24));share('Side Quest',`💌 ${S.name} ti invita su Side Quest: apri il link per collegare i nostri telefoni`,base()+'#r='+S.room+'&n='+encodeURIComponent(S.name));renderPair();render()};
+ const pp=$('#pPaste');if(pp)pp.onclick=()=>{close('#sheetName');$('#paste').click()};
  const pn=$('#pNot');if(pn)pn.onclick=enableNotif;
  const off=$('#pOff');if(off)off.onclick=()=>{if(!off.dataset.sure){off.dataset.sure=1;off.textContent='Sicuro? Tocca di nuovo';return}S.room=null;S.seen=[];save();renderPair();render()}}
 function askName(){$('#nameIn').value=S.name;$('#nt').textContent=S.name?'Profilo':'Come ti chiami?';renderPair();open('#sheetName');if(!S.name)setTimeout(()=>$('#nameIn').focus(),60)}
