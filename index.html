@@ -243,6 +243,27 @@ async function rpc(f,b){const r=await fetch(SB+f,{method:'POST',headers:{apikey:
 let online=false,syncing=false;
 const clean=m=>{const{mine,...d}=m;return d};
 async function push(m){await rpc('sq_put',{p_room:S.room,p_id:m.id,p_data:clean(m)})}
+/* notifiche push */
+const VAPID='BFoa95VK1PR7lbtyywK-hqlOtbdyY8a__Y0nMl7iTCGsJntRQ1e2H4VoOaYkSNYNmY3XcYjVhLA8vwWc9bcIabQ';
+const FN='https://xgjwtxayepebpyentnrt.supabase.co/functions/v1/notify';
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let swReg=null;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;refreshSub()}).catch(()=>{});
+const b64=s=>{s=(s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+async function subscribe(){
+ const reg=swReg||await navigator.serviceWorker.ready;
+ let sub=await reg.pushManager.getSubscription();
+ if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)});
+ if(S.room)await rpc('sq_sub',{p_room:S.room,p_uid:S.uid,p_sub:sub.toJSON()});return sub}
+async function refreshSub(){try{if(S.room&&pushOk()&&Notification.permission==='granted')await subscribe()}catch{}}
+async function enableNotif(){
+ if(!pushOk()){toast('Notifiche',standalone()?'Aggiorna iOS per avere le notifiche':'Prima aggiungi l’app alla schermata Home e aprila da lì');return}
+ const p=await Notification.requestPermission();
+ if(p!=='granted'){toast('Notifiche','Permesso negato: attivale in Impostazioni › Notifiche');return}
+ try{await subscribe();toast('Notifiche attive','Ti avviso quando arriva una missione')}catch{toast('Notifiche','Attivazione non riuscita, riprova')}
+ renderPair()}
+function notify(title,body){if(S.room)fetch(FN,{method:'POST',headers:{apikey:SK,'Content-Type':'application/json'},body:JSON.stringify({room:S.room,uid:S.uid,title,body})}).catch(()=>{})}
 async function sync(){if(!S.room||syncing)return;syncing=true;
  try{const rows=await rpc('sq_list',{p_room:S.room});
   const prev=new Map(S.missions.map(m=>[m.id,m])),seen=new Set(S.seen),had=S.seen.length>0;
@@ -253,7 +274,7 @@ async function sync(){if(!S.room||syncing)return;syncing=true;
   S.seen=S.missions.map(m=>m.id);online=true;save();render()}
  catch{online=false;render()}
  syncing=false}
-async function joinRoom(room){S.room=room;save();
+async function joinRoom(room){S.room=room;save();refreshSub();
  try{for(const m of S.missions)await push(m)}catch{}
  await sync();renderPair()}
 
@@ -326,7 +347,7 @@ $('#list').onclick=async e=>{
  if(b.dataset.a==='resend')shareMission(m);
  if(b.dataset.a==='done'){m.done=true;m.doneAt=Date.now();m.doneBy=S.uid;m.doneByName=S.name;save();render();
   toast(m.self?'Fatto!':'Missione compiuta','+'+'♥'.repeat(m.rew||1)+' '+m.goal);
-  if(S.room){push(m).catch(()=>toast('Non connesso','Riprova tra poco'));return}
+  if(S.room){push(m).then(()=>notify(`✅ ${S.name} ce l’ha fatta!`,`${m.goal} (+${'♥'.repeat(m.rew||1)})`)).catch(()=>toast('Non connesso','Riprova tra poco'));return}
   setTimeout(()=>share('Side Quest',`✅ ${m.self?'Fatto':'Missione compiuta'}: ${m.goal} (+${'♥'.repeat(m.rew||1)})`,base()+'#d='+enc({id:m.id,by:S.name})),600)}};
 
 /* nuova missione */
@@ -362,7 +383,7 @@ $('#form').onsubmit=async e=>{e.preventDefault();const v=id=>$(id).value.trim();
  const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:fSelf?'':v('#fTo'),self:fSelf,det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),from:S.name,fromUid:S.uid,mine:true,done:false};
  if(S.room){$('#send').disabled=true;try{await push(m)}catch{$('#send').disabled=false;$('#err').textContent='Invio non riuscito: controlla la connessione e riprova.';return}$('#send').disabled=false}
  S.missions.push(m);S.seen.push(m.id);save();close('#sheetNew');focus(m.id);
- if(S.room)toast(m.self?'Promemoria inviato':'Missione inviata',m.name);else await shareMission(m)};
+ if(S.room){toast(m.self?'Promemoria inviato':'Missione inviata',m.name);notify(m.self?`📌 ${S.name} se ne occupa`:`🎯 Nuova missione da ${S.name}`,`${m.name} — ${m.goal}`)}else await shareMission(m)};
 
 /* missioni ricevute */
 function showIncoming(p){
@@ -380,7 +401,7 @@ function handleLink(h){
   if(S.room===room){toast('Già collegati','Siete sulla stessa lista');return true}
   $('#inbox').innerHTML=`<div class="k">Invito</div><h2>Collegati${who?' con '+esc(who):''}</h2><p>Da adesso le missioni che vi mandate compaiono da sole sui vostri telefoni, senza link.</p><div class="ac"><button class="btn" id="inNo">Annulla</button><button class="btn p" id="inYes">Collega</button></div>`;
   open('#sheetIn');$('#inNo').onclick=()=>close('#sheetIn');
-  $('#inYes').onclick=async()=>{close('#sheetIn');await joinRoom(room);toast('Collegati!','Le missioni ora arrivano da sole')};return true}
+  $('#inYes').onclick=async()=>{close('#sheetIn');await joinRoom(room);toast('Collegati!','Le missioni ora arrivano da sole');askName()};return true}
  if(mm){const p=dec(mm[1]);if(p&&p.id&&p.goal)showIncoming(p);else toast('Link non valido','La missione non si legge');return true}
  if(dd){const p=dec(dd[1]),m=p&&S.missions.find(x=>x.id===p.id);if(m){m.done=true;m.doneAt=Date.now();save();render();toast(`${p.by||'Lui/lei'} ce l’ha fatta!`,'✅ '+m.goal)}else toast('Missione compiuta','Non la trovo in questo telefono');return true}
  return false}
@@ -390,9 +411,10 @@ $('#paste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText(
 /* nome */
 function renderPair(){const el=$('#pair');
  if(!S.name){el.innerHTML='';return}
- el.innerHTML=S.room?`<div class="ok">✓ Telefoni collegati</div><p>Le missioni arrivano da sole. Se l’altro telefono non è ancora collegato, rimandagli l’invito.</p><button type="button" class="btn" id="pInv">Rimanda invito</button><button type="button" class="btn" id="pOff">Scollega questo telefono</button>`
+ el.innerHTML=S.room?`<div class="ok">✓ Telefoni collegati</div><p>Le missioni arrivano da sole. Se l’altro telefono non è ancora collegato, rimandagli l’invito.</p>${pushOk()&&Notification.permission==='granted'?'<p class="ok" style="font-size:16px">🔔 Notifiche attive</p>':'<button type="button" class="btn p" id="pNot">🔔 Attiva notifiche</button>'}<button type="button" class="btn" id="pInv">Rimanda invito</button><button type="button" class="btn" id="pOff">Scollega questo telefono</button>`
  :`<div class="k">Collega l’altro telefono</div><p>Mandi un invito una volta sola. Poi le missioni arrivano da sole, senza link.</p><button type="button" class="btn p" id="pInv">Invia invito</button>`;
  $('#pInv').onclick=async()=>{if(!S.room)await joinRoom(rnd(24));share('Side Quest',`💌 ${S.name} ti invita su Side Quest: apri il link per collegare i nostri telefoni`,base()+'#r='+S.room+'&n='+encodeURIComponent(S.name));renderPair();render()};
+ const pn=$('#pNot');if(pn)pn.onclick=enableNotif;
  const off=$('#pOff');if(off)off.onclick=()=>{if(!off.dataset.sure){off.dataset.sure=1;off.textContent='Sicuro? Tocca di nuovo';return}S.room=null;S.seen=[];save();renderPair();render()}}
 function askName(){$('#nameIn').value=S.name;$('#nt').textContent=S.name?'Profilo':'Come ti chiami?';renderPair();open('#sheetName');if(!S.name)setTimeout(()=>$('#nameIn').focus(),60)}
 $('#sheetName').onclick=e=>{if(e.target.id==='sheetName'&&S.name)close('#sheetName')};

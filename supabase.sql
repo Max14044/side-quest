@@ -37,3 +37,25 @@ $$;
 
 revoke all on function public.sq_list(text), public.sq_put(text, text, jsonb), public.sq_del(text, text) from public;
 grant execute on function public.sq_list(text), public.sq_put(text, text, jsonb), public.sq_del(text, text) to anon;
+
+-- Notifiche: un abbonamento push per ogni telefono collegato
+create table if not exists public.push_subs (
+  endpoint text primary key check (length(endpoint) < 1000),
+  room text not null check (length(room) between 20 and 64),
+  uid text not null check (length(uid) < 40),
+  sub jsonb not null check (octet_length(sub::text) < 2000),
+  updated_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+revoke all on public.push_subs from anon, authenticated;
+
+create or replace function public.sq_sub(p_room text, p_uid text, p_sub jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if length(p_room) < 20 or p_sub->>'endpoint' is null then raise exception 'bad'; end if;
+  insert into public.push_subs (endpoint, room, uid, sub, updated_at)
+  values (p_sub->>'endpoint', p_room, p_uid, p_sub, now())
+  on conflict (endpoint) do update set room = excluded.room, uid = excluded.uid, sub = excluded.sub, updated_at = now();
+end $$;
+revoke all on function public.sq_sub(text, text, jsonb) from public;
+grant execute on function public.sq_sub(text, text, jsonb) to anon;
