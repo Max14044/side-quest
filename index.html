@@ -129,8 +129,8 @@ textarea{min-height:70px;resize:vertical}
 .inbox .ac{display:flex;gap:8px;margin-top:16px}.inbox .ac .btn{flex:1}
 #sheetIn,#sheetName{align-items:center}
 
-.toast{position:fixed;z-index:1000;top:calc(var(--st) + 74px);left:50%;transform:translate(-50%,-200%);width:min(92vw,420px);background:var(--card);border:1px solid var(--pink);border-left:4px solid var(--pink);padding:12px 14px;transition:transform .35s;box-shadow:0 10px 30px #000a}
-.toast.on{transform:translate(-50%,0)}
+.toast{position:fixed;z-index:1000;top:calc(var(--st) + 74px);left:50%;transform:translate(-50%,-16px);opacity:0;visibility:hidden;pointer-events:none;transition:transform .3s,opacity .3s,visibility .3s;width:min(92vw,420px);background:var(--card);border:1px solid var(--pink);border-left:4px solid var(--pink);padding:12px 14px;box-shadow:0 10px 30px #000a}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto}
 .toast .k{font:800 13px/1 "Barlow Condensed",sans-serif;color:var(--pink);text-transform:uppercase}
 .toast .t{font:800 21px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin-top:4px}
 </style>
