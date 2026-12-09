@@ -59,3 +59,4 @@ begin
 end $$;
 revoke all on function public.sq_sub(text, text, jsonb) from public;
 grant execute on function public.sq_sub(text, text, jsonb) to anon;
+grant select, delete on public.push_subs to service_role;
