@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Side Quest</title>
+<meta name="description" content="Missioni di coppia nella vita reale, sulla mappa.">
+<meta name="theme-color" content="#191b38">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Side Quest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#11122a;--card:#1b1d3d;--card2:#262a55;--ink:#f6f4ff;--dim:#a9abd3;--pink:#ff6fb5;--pink2:#ffa6d2;--line:#3a3e72;--blue:#4aa8ff;--ok:#7be0b0;
+--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+h1,h2,h3,.c{font-family:"Barlow Condensed",Impact,sans-serif;text-transform:uppercase;margin:0;line-height:1.02;letter-spacing:.01em}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.ini{display:inline-grid;place-items:center;width:38px;height:38px;flex:none;background:var(--pink);color:#191b38;font:800 22px/1 "Barlow Condensed",sans-serif}
+.btn{min-height:48px;padding:0 18px;border:1px solid var(--line);background:var(--card2);font:700 17px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.p{background:var(--pink);color:#191b38;border-color:var(--pink)}
+.btn svg{width:20px;height:20px}
+.hearts{color:var(--pink);letter-spacing:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* mappa */
+#map{position:fixed;inset:0;background:#d9d6ee}
+.leaflet-tile-pane{filter:saturate(.7) hue-rotate(8deg) contrast(1.02)}
+#map::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:400;background:radial-gradient(ellipse at center,transparent 55%,#191b3855 100%)}
+.leaflet-control-attribution{font-size:10px;background:#ffffffaa!important}
+.leaflet-control-zoom{display:none}
+.pin{position:relative;width:48px;height:60px}
+.pin svg.b{width:48px;height:60px;filter:drop-shadow(0 4px 4px #0007)}
+.pin .ring{position:absolute;left:-6px;top:-6px;width:60px;height:60px;border-radius:50%;border:3px solid #fff;border-right-color:transparent;border-bottom-color:transparent;transform:rotate(45deg);opacity:.9}
+.pin .hb{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center;font-size:12px;border:2px solid #fff}
+.pin .ds{position:absolute;top:62px;left:50%;transform:translateX(-50%);white-space:nowrap;font:800 16px/1 "Barlow Condensed",sans-serif;color:#191b38;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.pin.done svg.b path{fill:#3b6b5a}
+.pin.sel{animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.meDot{width:22px;height:22px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 0 #4aa8ff88;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 18px #4aa8ff00}100%{box-shadow:0 0 0 0 #4aa8ff00}}
+.tmp{width:26px;height:26px;border-radius:50%;background:var(--pink);border:4px solid #191b38}
+
+/* HUD */
+.hud{position:fixed;z-index:500;top:calc(var(--st) + 10px);left:12px;right:12px;display:flex;align-items:center;gap:8px;pointer-events:none}
+.hud>*{pointer-events:auto}
+.brand{flex:1;background:var(--card);border-left:4px solid var(--pink);padding:8px 12px;box-shadow:0 6px 18px #0006}
+.brand h1{font-size:26px}.brand h1 b{color:var(--pink)}
+.brand small{display:block;font:600 12px/1.2 Barlow;color:var(--dim)}
+.score{background:var(--card);padding:0 12px;height:52px;display:grid;place-items:center;font:800 20px/1 "Barlow Condensed",sans-serif;box-shadow:0 6px 18px #0006}
+.score span{color:var(--pink)}
+.meBtn{height:52px;width:52px;border:0;padding:0;background:var(--pink);font:800 26px/1 "Barlow Condensed",sans-serif;color:#191b38;box-shadow:0 6px 18px #0006}
+.locate{position:fixed;z-index:500;right:12px;width:52px;height:52px;border:0;background:var(--card);color:var(--blue);display:grid;place-items:center;box-shadow:0 6px 18px #0006}
+.locate svg{width:26px;height:26px}
+
+/* pannello missioni */
+.drawer{position:fixed;z-index:600;left:0;right:0;bottom:0;background:var(--bg);border-top:3px solid var(--pink);padding:0 12px calc(var(--sb) + 12px);height:46vh;display:flex;flex-direction:column;transition:height .3s;box-shadow:0 -10px 30px #0008}
+.drawer.min{height:calc(var(--sb) + 132px)}
+.grab{height:28px;border:0;background:none;width:100%;display:grid;place-items:center;flex:none}
+.grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--line)}
+.tabs{display:flex;gap:6px;flex:none}
+.tab{flex:1;min-height:40px;background:var(--card);border:1px solid var(--line);font:700 16px/1 "Barlow Condensed",sans-serif;text-transform:uppercase}
+.tab[aria-pressed=true]{background:var(--card2);border-color:var(--pink);color:var(--pink)}
+.list{flex:1;overflow-y:auto;padding:10px 0;display:grid;gap:10px;align-content:start;-webkit-overflow-scrolling:touch}
+.actions{display:flex;gap:8px;flex:none}
+.actions .p{flex:1;min-height:54px;font-size:21px}
+.m{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--pink);padding:12px 14px;text-align:left;width:100%}
+.m.sel{border-color:var(--pink)}
+.m.done{border-top-color:var(--ok);opacity:.75}
+.m .k{display:flex;align-items:center;gap:8px;font:700 13px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--pink);margin-bottom:8px}
+.m .k .tag{margin-left:auto;background:var(--pink);color:#191b38;padding:3px 6px}
+.m .k .tag.g{background:var(--ok)}
+.m .r{display:flex;gap:10px;align-items:center}
+.m h3{font-size:25px}
+.m .rw{margin:8px 0 0;font-weight:600}
+.m p{margin:4px 0 0;color:#dcdaf5}
+.m .loc{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:14px;color:var(--dim)}
+.m .loc b{color:var(--ink);white-space:nowrap}
+.m .ac{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.m .ac .btn{flex:1;min-height:44px;font-size:15px;padding:0 10px}
+.empty{color:var(--dim);text-align:center;padding:18px 8px;border:1px dashed var(--line)}
+.empty b{display:block;color:var(--ink);font:800 22px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin-bottom:4px}
+
+/* fogli */
+.sheet{position:fixed;inset:0;z-index:900;background:#0a0b1ccc;display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.form{background:var(--card);width:100%;max-width:560px;max-height:94vh;overflow-y:auto;border-top:3px solid var(--pink);padding:16px 18px calc(var(--sb) + 18px);animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.form h2{font-size:36px;margin:0 0 6px}
+.back{background:none;border:0;color:var(--pink);font:700 17px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;padding:0;min-height:44px}
+label,.lab{display:block;font:700 14px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--dim);margin:14px 0 6px}
+label i{font:400 13px Barlow;text-transform:none}
+input,textarea{width:100%;background:var(--card2);border:1px solid var(--line);padding:12px;font-size:16px;border-radius:0;-webkit-appearance:none}
+textarea{min-height:70px;resize:vertical}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+.two label{margin-top:14px}
+.types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.types button,.rew button{min-height:52px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;gap:2px;font:600 11px/1 Barlow;color:var(--dim)}
+.types button svg{width:22px;height:22px;color:var(--ink)}
+.types button[aria-pressed=true],.rew button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#191b38}
+.types button[aria-pressed=true] svg{color:#191b38}
+.rew{display:flex;gap:6px}.rew button{flex:1;font-size:20px;color:var(--pink)}
+.srch{display:flex;gap:6px}.srch .btn{flex:none;padding:0 14px}
+.res{display:grid;gap:4px;margin-top:6px}
+.res button{text-align:left;background:var(--card2);border:1px solid var(--line);padding:10px 12px;font-size:14px;min-height:44px}
+.pick{display:flex;gap:6px;margin-top:8px}.pick .btn{flex:1;font-size:15px;padding:0 8px}
+.place{margin-top:8px;font-size:14px;color:var(--pink2);min-height:20px}
+.err{color:var(--pink2);font-size:14px;min-height:20px;margin-top:10px}
+.form .send{width:100%;min-height:56px;font-size:22px;margin-top:4px}
+.banner{position:fixed;z-index:950;left:12px;right:12px;top:calc(var(--st) + 10px);background:var(--card);border:2px solid var(--pink);padding:12px 14px;display:none;align-items:center;gap:10px}
+.banner.on{display:flex}.banner span{flex:1;font-weight:600}
+
+/* missione in arrivo */
+.inbox{background:var(--card);width:min(94vw,440px);border:2px solid var(--pink);margin:auto;padding:18px;animation:pop .35s cubic-bezier(.2,1.4,.5,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.inbox .k{font:800 15px/1 "Barlow Condensed",sans-serif;color:var(--pink);text-transform:uppercase}
+.inbox h2{font-size:38px;margin:10px 0 0}
+.inbox .r{display:flex;gap:12px;align-items:center;margin-top:10px}
+.inbox p{color:#dcdaf5;margin:8px 0}
+.inbox .ac{display:flex;gap:8px;margin-top:16px}.inbox .ac .btn{flex:1}
+#sheetIn,#sheetName{align-items:center}
+
+.toast{position:fixed;z-index:1000;top:calc(var(--st) + 74px);left:50%;transform:translate(-50%,-200%);width:min(92vw,420px);background:var(--card);border:1px solid var(--pink);border-left:4px solid var(--pink);padding:12px 14px;transition:transform .35s;box-shadow:0 10px 30px #000a}
+.toast.on{transform:translate(-50%,0)}
+.toast .k{font:800 13px/1 "Barlow Condensed",sans-serif;color:var(--pink);text-transform:uppercase}
+.toast .t{font:800 21px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin-top:4px}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Mappa"></div>
+
+<header class="hud">
+  <div class="brand"><h1>Side <b>Quest</b></h1><small id="sub">Missioni nella vita reale</small></div>
+  <div class="score" title="Cuori guadagnati"><div><span>♥</span> <b id="score">0</b></div></div>
+  <button class="meBtn" id="meBtn" aria-label="Il tuo nome">?</button>
+</header>
+<button class="locate" id="locate" aria-label="Centra sulla mia posizione"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+
+<section class="drawer" id="drawer">
+  <button class="grab" id="grab" aria-label="Espandi o riduci elenco"></button>
+  <div class="tabs">
+    <button class="tab" data-f="open" aria-pressed="true">Attive</button>
+    <button class="tab" data-f="done" aria-pressed="false">Completate</button>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="actions">
+    <button class="btn" id="paste" aria-label="Incolla un link missione ricevuto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="12" height="17"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg></button>
+    <button class="btn p" id="new">+ Nuova missione</button>
+  </div>
+</section>
+
+<div class="banner" id="banner"><span>Tocca la mappa per scegliere il punto</span><button class="btn" id="bannerX">Annulla</button></div>
+
+<div class="sheet" id="sheetNew" role="dialog" aria-modal="true" aria-labelledby="ft">
+  <form class="form" id="form" novalidate>
+    <button type="button" class="back" data-close>← Missioni</button>
+    <h2 id="ft">Nuova missione</h2>
+    <div class="two">
+      <label>Nome missione<input id="fName" maxlength="40" placeholder="È arrivato un pacco"></label>
+      <label>Per<input id="fTo" maxlength="20" placeholder="Lui"></label>
+    </div>
+    <label>Missione / obiettivo<input id="fGoal" maxlength="60" placeholder="Ritira il mio ordine Vinted"></label>
+    <label>Dettagli <i>opzionale</i><textarea id="fDet" maxlength="200" placeholder="Vai al punto di ritiro e prendilo senza fare storie"></textarea></label>
+    <span class="lab">Tipo</span>
+    <div class="types" id="types"></div>
+    <span class="lab">Ricompensa</span>
+    <div class="rew" id="rew"><button type="button" data-r="1" aria-pressed="false" aria-label="1 cuore">♥</button><button type="button" data-r="2" aria-pressed="false" aria-label="2 cuori">♥♥</button><button type="button" data-r="3" aria-pressed="true" aria-label="3 cuori">♥♥♥</button></div>
+    <span class="lab">Posizione</span>
+    <div class="srch"><input id="fQ" placeholder="Cerca un luogo o un indirizzo" enterkeyhint="search"><button type="button" class="btn" id="fSearch">Cerca</button></div>
+    <div class="res" id="res"></div>
+    <div class="pick"><button type="button" class="btn" id="fHere">📍 Dove sono</button><button type="button" class="btn" id="fTap">🗺 Tocca la mappa</button></div>
+    <div class="place" id="place"></div>
+    <div class="err" id="err" role="alert"></div>
+    <button class="btn p send" id="send">Condividi missione</button>
+  </form>
+</div>
+
+<div class="sheet" id="sheetIn" role="dialog" aria-modal="true">
+  <div class="inbox" id="inbox"></div>
+</div>
+
+<div class="sheet" id="sheetName" role="dialog" aria-modal="true" aria-labelledby="nt">
+  <form class="inbox" id="nameForm">
+    <div class="k">Benvenuto in Side Quest</div>
+    <h2 id="nt">Come ti chiami?</h2>
+    <p>Comparirà sulle missioni che mandi.</p>
+    <input id="nameIn" maxlength="20" placeholder="Il tuo nome" autocomplete="given-name">
+    <div class="ac"><button class="btn p">Inizia</button></div>
+  </form>
+</div>
+
+<div class="toast" id="toast" aria-live="polite"><div class="k" id="tk"></div><div class="t" id="tt"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IC={
+ casa:['Casa','<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>'],
+ cuore:['Per me','<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'],
+ pacco:['Pacco','<path d="M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9M7.5 6l9 4"/>'],
+ cibo:['Cibo','<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 0-3 3-3 7h3v11"/>'],
+ vestiti:['Bucato','<path d="M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'],
+ auto:['Auto','<path d="M4 15l1.5-5h13L20 15M4 15h16v3H4zM7 18v1.5M17 18v1.5"/>'],
+ regalo:['Regalo','<path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-1-3-5-3-4 0M12 7c1-3 5-3 4 0"/>'],
+ soldi:['Soldi','<circle cx="12" cy="12" r="9"/><path d="M15 8.5a4 4 0 1 0 0 7M7 11h6M7 13.5h6"/>']};
+const ico=(k,c='currentColor',sz=24)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${(IC[k]||IC.cuore)[1]}</svg>`;
+
+/* archivio locale */
+const K='sidequest.v2';
+let S={name:'',missions:[]};
+try{S={...S,...JSON.parse(localStorage.getItem(K)||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch{}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* link condivisibili */
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>{try{s=s.replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(s))))}catch{return null}};
+const base=()=>location.href.split('#')[0].split('?')[0];
+async function share(title,text,url){
+ try{if(navigator.share){await navigator.share({title,text:text+'\n',url});return true}}catch(e){if(e.name==='AbortError')return false}
+ try{await navigator.clipboard.writeText(text+'\n'+url);toast('Link copiato','Incollalo in WhatsApp o iMessage');return true}catch{}
+ prompt('Copia questo link:',url);return true}
+
+/* mappa */
+const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([41.9,12.48],13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+let me=null,meMk=null,picking=false,tmpMk=null,sel=null,filter='open';
+const layer=L.layerGroup().addTo(map);
+function locate(fly){
+ if(!navigator.geolocation){toast('Posizione','Non disponibile su questo dispositivo');return}
+ navigator.geolocation.getCurrentPosition(p=>{
+  me=[p.coords.latitude,p.coords.longitude];
+  if(!meMk)meMk=L.marker(me,{icon:L.divIcon({className:'',html:'<div class="meDot"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000}).addTo(map);else meMk.setLatLng(me);
+  if(fly)map.flyTo(me,15,{duration:.8});render()},
+  ()=>{if(fly)toast('Posizione','Consenti l’accesso alla posizione nelle impostazioni')},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})}
+$('#locate').onclick=()=>locate(true);
+const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const fmt=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(m<1e4?1:0).replace('.',',')+' km';
+const dOf=m=>me&&m.lat!=null?fmt(dist(me,[m.lat,m.lng])):'';
+
+/* disegno */
+function pinHtml(m){return `<div class="pin${m.done?' done':''}${sel===m.id?' sel':''}"><span class="ring"></span><svg class="b" viewBox="0 0 48 60"><path d="M24 58C24 58 4 36 4 22a20 20 0 0 1 40 0c0 14-20 36-20 36z" fill="#191b38" stroke="#fff" stroke-width="2"/><g transform="translate(12 10)">${ico(m.type,'#ff6fb5')}</g></svg><span class="hb">${m.done?'✓':'♥'}</span>${dOf(m)?`<span class="ds">${dOf(m)}</span>`:''}</div>`}
+function card(m){
+ const mine=m.mine,who=mine?(m.to||'lui/lei'):(m.from||'Qualcuno');
+ const nav=m.lat!=null?`https://maps.apple.com/?daddr=${m.lat},${m.lng}`:'';
+ let ac='';
+ if(!m.done){ac+=mine?`<button class="btn" data-a="resend" data-id="${m.id}">Rimanda link</button>`:`<button class="btn p" data-a="done" data-id="${m.id}">Missione compiuta</button>`;
+  if(nav)ac+=`<a class="btn" href="${nav}" target="_blank" rel="noopener">Portami lì</a>`}
+ ac+=`<button class="btn" data-a="del" data-id="${m.id}">Elimina</button>`;
+ return `<article class="m${m.done?' done':''}${sel===m.id?' sel':''}" data-id="${m.id}">
+  <div class="k">${ico(m.type,'#ff6fb5',16)} ${esc(m.name)}${m.done?'<span class="tag g">Completata</span>':Date.now()-m.created<864e5?'<span class="tag">Nuova</span>':''}</div>
+  <div class="r"><span class="ini">${esc((mine?S.name:m.from||'?').trim()[0]||'?').toUpperCase()}</span><h3>${esc(m.goal)}</h3></div>
+  <div class="rw"><span class="hearts">+${'♥'.repeat(m.rew||1)}</span> ${mine?'Per '+esc(who):esc(who)+' apprezzerà molto'}</div>
+  ${m.det?`<p>${esc(m.det)}</p>`:''}
+  ${m.place||dOf(m)?`<div class="loc"><span>📍 ${esc(m.place||'Sulla mappa')}</span><b>${dOf(m)}</b></div>`:''}
+  <div class="ac">${ac}</div></article>`}
+function render(){
+ S.missions.forEach(m=>m.id=String(m.id).replace(/[^\w-]/g,''));
+ const list=S.missions.filter(m=>filter==='open'?!m.done:m.done).sort((a,b)=>b.created-a.created);
+ $('#list').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><b>${filter==='open'?'Nessuna missione':'Ancora niente'}</b>${filter==='open'?'Crea una missione e mandala via WhatsApp o iMessage.':'Qui finiscono le missioni completate.'}</div>`;
+ layer.clearLayers();
+ for(const m of S.missions)if(m.lat!=null&&(filter==='done'?m.done:!m.done)){
+  L.marker([m.lat,m.lng],{icon:L.divIcon({className:'',html:pinHtml(m),iconSize:[48,60],iconAnchor:[24,58]})}).on('click',()=>focus(m.id,false)).addTo(layer)}
+ $('#score').textContent=S.missions.filter(m=>m.done&&!m.mine).reduce((a,m)=>a+(m.rew||1),0);
+ $('#meBtn').textContent=(S.name.trim()[0]||'?').toUpperCase();
+ const n=S.missions.filter(m=>!m.done&&!m.mine).length;
+ $('#sub').textContent=n?`${n} ${n>1?'missioni':'missione'} per te`:'Missioni nella vita reale';
+ $('#locate').style.bottom=$('#drawer').getBoundingClientRect().height+12+'px'}
+function focus(id,fly=true){const m=S.missions.find(x=>x.id===id);if(!m)return;sel=id;filter=m.done?'done':'open';$$('.tab').forEach(t=>t.setAttribute('aria-pressed',t.dataset.f===filter));$('#drawer').classList.remove('min');render();
+ if(m.lat!=null)map.flyTo([m.lat,m.lng],Math.max(map.getZoom(),15),{duration:fly?.8:.4});
+ setTimeout(()=>document.querySelector(`.m[data-id="${id}"]`)?.scrollIntoView({behavior:'smooth',block:'nearest'}),350)}
+
+$$('.tab').forEach(t=>t.onclick=()=>{filter=t.dataset.f;$$('.tab').forEach(x=>x.setAttribute('aria-pressed',x===t));render()});
+$('#grab').onclick=()=>{$('#drawer').classList.toggle('min');setTimeout(render,320)};
+$('#list').onclick=async e=>{
+ const b=e.target.closest('button[data-a]');
+ if(!b){const c=e.target.closest('.m');if(c&&!e.target.closest('a'))focus(c.dataset.id);return}
+ const m=S.missions.find(x=>x.id===b.dataset.id);if(!m)return;
+ if(b.dataset.a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicuro?';return}S.missions=S.missions.filter(x=>x!==m);save();render()}
+ if(b.dataset.a==='resend')shareMission(m);
+ if(b.dataset.a==='done'){m.done=true;m.doneAt=Date.now();save();render();
+  toast('Missione compiuta','+'+'♥'.repeat(m.rew||1)+' '+m.goal);
+  setTimeout(()=>share('Side Quest',`✅ Missione compiuta: ${m.goal} (+${'♥'.repeat(m.rew||1)})`,base()+'#d='+enc({id:m.id,by:S.name})),600)}};
+
+/* nuova missione */
+let fType='pacco',fRew=3,fPos=null;
+$('#types').innerHTML=Object.entries(IC).map(([k,[n]])=>`<button type="button" data-t="${k}" aria-pressed="${k===fType}">${ico(k)}${n}</button>`).join('');
+$('#types').onclick=e=>{const b=e.target.closest('button');if(!b)return;fType=b.dataset.t;$$('#types button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+$('#rew').onclick=e=>{const b=e.target.closest('button');if(!b)return;fRew=+b.dataset.r;$$('#rew button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+const open=id=>$(id).classList.add('on'),close=id=>$(id).classList.remove('on');
+$$('[data-close]').forEach(b=>b.onclick=()=>close('#sheetNew'));
+function setPos(lat,lng,place){fPos={lat,lng,place};$('#place').textContent='📍 '+(place||`${lat.toFixed(4)}, ${lng.toFixed(4)}`)}
+$('#new').onclick=()=>{if(!S.name){askName();return}$('#form').reset();$('#res').innerHTML='';$('#err').textContent='';$('#place').textContent='';fPos=null;open('#sheetNew')};
+async function reverse(lat,lng){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=it&lat=${lat}&lon=${lng}`);const j=await r.json();const a=j.address||{};return [a.road&&(a.road+(a.house_number?' '+a.house_number:'')),a.city||a.town||a.village].filter(Boolean).join(', ')||j.name||''}catch{return ''}}
+async function search(){const q=$('#fQ').value.trim();if(!q)return;$('#res').innerHTML='<div class="place">Cerco…</div>';
+ try{let u=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=it&q=${encodeURIComponent(q)}`;if(me)u+=`&viewbox=${me[1]-.3},${me[0]+.3},${me[1]+.3},${me[0]-.3}`;
+  const j=await (await fetch(u)).json();
+  $('#res').innerHTML=j.length?j.map((r,i)=>`<button type="button" data-i="${i}">${esc(r.display_name)}</button>`).join(''):'<div class="place">Nessun risultato</div>';
+  $('#res').onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=j[b.dataset.i];setPos(+r.lat,+r.lon,r.display_name.split(',').slice(0,2).join(','));$('#res').innerHTML=''}}
+ catch{$('#res').innerHTML='<div class="place">Ricerca non riuscita, riprova</div>'}}
+$('#fSearch').onclick=search;$('#fQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
+$('#fHere').onclick=()=>{$('#place').textContent='Cerco la tua posizione…';navigator.geolocation?.getCurrentPosition(async p=>{me=[p.coords.latitude,p.coords.longitude];setPos(me[0],me[1],'');setPos(me[0],me[1],await reverse(me[0],me[1]))},()=>{$('#place').textContent='Posizione non disponibile'},{enableHighAccuracy:true,timeout:12000})};
+$('#fTap').onclick=()=>{picking=true;close('#sheetNew');$('#drawer').style.display='none';open('#banner')};
+const endPick=()=>{picking=false;close('#banner');$('#drawer').style.display='';open('#sheetNew')};
+$('#bannerX').onclick=endPick;
+map.on('click',async e=>{if(!picking)return;const{lat,lng}=e.latlng;
+ if(tmpMk)tmpMk.setLatLng(e.latlng);else tmpMk=L.marker(e.latlng,{icon:L.divIcon({className:'',html:'<div class="tmp"></div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map);
+ setPos(lat,lng,'');endPick();setPos(lat,lng,await reverse(lat,lng));setTimeout(()=>{tmpMk&&map.removeLayer(tmpMk);tmpMk=null},1500)});
+function shareMission(m){const p={id:m.id,name:m.name,goal:m.goal,det:m.det,type:m.type,rew:m.rew,lat:m.lat,lng:m.lng,place:m.place,from:S.name,to:m.to,created:m.created};
+ return share('Side Quest',`🎯 ${S.name} ti ha assegnato una missione: ${m.name.toUpperCase()} — ${m.goal}`,base()+'#m='+enc(p))}
+$('#form').onsubmit=async e=>{e.preventDefault();const v=id=>$(id).value.trim();
+ if(!v('#fName')||!v('#fGoal')){$('#err').textContent='Servono il nome della missione e l’obiettivo.';return}
+ const m={id:uid(),name:v('#fName'),goal:v('#fGoal'),to:v('#fTo'),det:v('#fDet'),type:fType,rew:fRew,lat:fPos?.lat??null,lng:fPos?.lng??null,place:fPos?.place||'',created:Date.now(),mine:true,done:false};
+ S.missions.push(m);save();close('#sheetNew');focus(m.id);await shareMission(m)};
+
+/* missioni ricevute */
+function showIncoming(p){
+ if(S.missions.some(m=>m.id===p.id)){focus(p.id);return}
+ $('#inbox').innerHTML=`<div class="k">Nuova missione · da ${esc(p.from||'Qualcuno')}</div><h2>${esc(p.name)}</h2>
+  <div class="r"><span class="ini">${esc((p.from||'?')[0].toUpperCase())}</span><div><b class="hearts">+${'♥'.repeat(p.rew||1)}</b> ${esc(p.from||'')} apprezzerà molto</div></div>
+  <p style="font-size:19px;color:var(--ink);font-weight:600">${esc(p.goal)}</p>${p.det?`<p>${esc(p.det)}</p>`:''}${p.place?`<p>📍 ${esc(p.place)}</p>`:''}
+  <div class="ac"><button class="btn" id="inNo">Ignora</button><button class="btn p" id="inYes">Accetta</button></div>`;
+ open('#sheetIn');
+ $('#inNo').onclick=()=>close('#sheetIn');
+ $('#inYes').onclick=()=>{S.missions.push({...p,id:String(p.id),mine:false,done:false,rew:Math.min(3,Math.max(1,+p.rew||1)),lat:isFinite(p.lat)&&p.lat!==null?+p.lat:null,lng:isFinite(p.lng)&&p.lng!==null?+p.lng:null,created:+p.created||Date.now()});save();close('#sheetIn');focus(String(p.id));toast('Missione accettata',p.name)}}
+function handleLink(h){
+ const mm=h.match(/[#&]m=([\w-]+)/),dd=h.match(/[#&]d=([\w-]+)/);
+ if(mm){const p=dec(mm[1]);if(p&&p.id&&p.goal)showIncoming(p);else toast('Link non valido','La missione non si legge');return true}
+ if(dd){const p=dec(dd[1]),m=p&&S.missions.find(x=>x.id===p.id);if(m){m.done=true;m.doneAt=Date.now();save();render();toast(`${p.by||'Lui/lei'} ce l’ha fatta!`,'✅ '+m.goal)}else toast('Missione compiuta','Non la trovo in questo telefono');return true}
+ return false}
+$('#paste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}
+ if(!t)t=prompt('Incolla qui il link della missione che hai ricevuto:')||'';if(t&&!handleLink(t))toast('Nessun link','Copia prima il link ricevuto')};
+
+/* nome */
+function askName(){$('#nameIn').value=S.name;open('#sheetName');setTimeout(()=>$('#nameIn').focus(),60)}
+$('#nameForm').onsubmit=e=>{e.preventDefault();const n=$('#nameIn').value.trim();if(!n)return;S.name=n;save();close('#sheetName');render();if(location.hash)go()};
+$('#meBtn').onclick=askName;
+
+let tt;function toast(k,t){$('#tk').textContent=k;$('#tt').textContent=t;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),3400)}
+function go(){if(location.hash&&handleLink(location.hash))history.replaceState(null,'',base())}
+window.addEventListener('hashchange',go);
+window.addEventListener('resize',render);
+
+render();
+const firstOpen=S.missions.find(m=>m.lat!=null&&!m.done);
+if(firstOpen)map.setView([firstOpen.lat,firstOpen.lng],14);
+locate(!firstOpen);
+if(!S.name)askName();else go();
+}
+</script>
+</body>
+</html>
